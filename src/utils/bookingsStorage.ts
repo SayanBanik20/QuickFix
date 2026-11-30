@@ -1,5 +1,6 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { addNotification } from './notificationsStorage';
 
 export type Booking = {
   id: string;
@@ -39,6 +40,14 @@ export const saveBooking = async (booking: Booking): Promise<void> => {
       BOOKINGS_KEY,
       JSON.stringify(updatedBookings)
     );
+
+    // Create notification after booking is saved
+    await addNotification({
+      type: 'booking',
+      title: 'Booking Request Sent',
+      message: `Your booking for ${booking.service} has been submitted successfully.`,
+      bookingId: booking.id,
+    });
   } catch (error) {
     console.error('Error saving booking:', error);
     throw error;
@@ -63,6 +72,8 @@ export const deleteBooking = async (bookingId: string): Promise<void> => {
     throw error;
   }
 };
+
+// Update the status of an existing booking
 // Update the status of an existing booking
 export const updateBookingStatus = async (
   bookingId: string,
@@ -70,6 +81,10 @@ export const updateBookingStatus = async (
 ): Promise<void> => {
   try {
     const bookings = await getBookings();
+
+    const existingBooking = bookings.find(
+      (booking) => booking.id === bookingId
+    );
 
     const updatedBookings = bookings.map((booking) =>
       booking.id === bookingId
@@ -81,6 +96,16 @@ export const updateBookingStatus = async (
       BOOKINGS_KEY,
       JSON.stringify(updatedBookings)
     );
+
+    // Notify only when the booking newly becomes Confirmed
+    if (existingBooking && existingBooking.status !== 'Confirmed' && newStatus === 'Confirmed') {
+      await addNotification({
+        type: 'booking',
+        title: 'Booking Confirmed 🎉',
+        message: `${existingBooking.workerName} has confirmed your ${existingBooking.service} booking.`,
+        bookingId: existingBooking.id,
+      });
+    }
   } catch (error) {
     console.error('Error updating booking status:', error);
     throw error;

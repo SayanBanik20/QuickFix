@@ -6,10 +6,25 @@ import {
   View,
   Pressable,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useCallback, useState } from 'react';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { getUnreadNotificationCount } from '../../utils/notificationsStorage';
 export default function HomeScreen() {
   const router = useRouter();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+useFocusEffect(
+  useCallback(() => {
+    const loadUnreadCount = async () => {
+      const count = await getUnreadNotificationCount();
+      setUnreadCount(count);
+    };
+
+    loadUnreadCount();
+  }, [])
+);
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView
@@ -25,9 +40,20 @@ export default function HomeScreen() {
             <Text style={styles.location}>📍 West Bengal, Kolkata</Text>
           </View>
 
-          <Pressable style={styles.notification}>
-            <Text style={styles.bell}>🔔</Text>
-          </Pressable>
+          <Pressable
+  style={styles.notification}
+  onPress={() => router.push('/notifications')}
+>
+  <Text style={styles.bell}>🔔</Text>
+
+  {unreadCount > 0 && (
+    <View style={styles.notificationBadge}>
+      <Text style={styles.notificationBadgeText}>
+        {unreadCount > 99 ? '99+' : unreadCount}
+      </Text>
+    </View>
+  )}
+</Pressable>
         </View>
 
         {/* Search Bar */}
@@ -490,4 +516,24 @@ const styles = StyleSheet.create({
     right: 12,
     bottom: 12,
   },
+  notificationBadge: {
+  position: 'absolute',
+  top: 4,
+  right: 4,
+  backgroundColor: '#D58A37',
+  minWidth: 16,
+  height: 16,
+  borderRadius: 8,
+  alignItems: 'center',
+  justifyContent: 'center',
+  paddingHorizontal: 3,
+  borderWidth: 1.5,
+  borderColor: '#FFFFFF',
+},
+
+notificationBadgeText: {
+  color: '#FFFFFF',
+  fontSize: 9,
+  fontWeight: 'bold',
+},
 });
