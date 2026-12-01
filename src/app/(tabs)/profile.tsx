@@ -252,7 +252,7 @@ export default function ProfileScreen() {
             icon="🎧"
             title="Help Center"
             subtitle="Get help with your bookings"
-            onPress={() => showComingSoon("Help Center")}
+            onPress={() => router.push("/help-center")}
           />
 
           <View style={styles.menuDivider} />
