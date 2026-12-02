@@ -206,7 +206,7 @@ export default function HelpCenterScreen() {
 
           <Pressable
             style={styles.contactButton}
-            onPress={() => router.push("/contact-support")}
+            onPress={() => alert("Contact Support coming soon!")}
           >
             <Text style={styles.contactButtonText}>Contact Support</Text>
           </Pressable>
