@@ -5,55 +5,157 @@ import {
   TextInput,
   View,
   Pressable,
+  ImageBackground,
+  RefreshControl,
 } from "react-native";
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { useCallback, useState } from 'react';
-import { useRouter, useFocusEffect } from 'expo-router';
-import { getUnreadNotificationCount } from '../../utils/notificationsStorage';
+import { useCallback, useEffect, useState } from "react";
+import { useRouter, useFocusEffect } from "expo-router";
+import { getUnreadNotificationCount } from "../../utils/notificationsStorage";
+
+const services = [
+  {
+    name: "Electrician",
+    icon: "⚡",
+    image:
+      "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=600",
+  },
+  {
+    name: "Plumber",
+    icon: "🔧",
+    image:
+      "https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=600",
+  },
+  {
+    name: "Carpenter",
+    icon: "🪚",
+    image:
+      "https://images.unsplash.com/photo-1504148455328-c376907d081c?w=600",
+  },
+  {
+    name: "Cleaning",
+    icon: "🧹",
+    image:
+      "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=600",
+  },
+  {
+    name: "Painting",
+    icon: "🎨",
+    image:
+      "https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=600",
+  },
+  {
+    name: "Appliance",
+    icon: "🔌",
+    image:
+      "https://images.unsplash.com/photo-1556911220-bff31c812dba?w=600",
+  },
+];
+
 export default function HomeScreen() {
   const router = useRouter();
-  const [unreadCount, setUnreadCount] = useState(0);
 
-useFocusEffect(
-  useCallback(() => {
-    const loadUnreadCount = async () => {
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [isServicesLoading, setIsServicesLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Filter services based on search input
+  const filteredServices = services.filter((service) =>
+    service.name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  );
+
+  // Pull-to-refresh
+  const onRefresh = async () => {
+    setIsRefreshing(true);
+    setIsServicesLoading(true);
+
+    try {
       const count = await getUnreadNotificationCount();
       setUnreadCount(count);
-    };
 
-    loadUnreadCount();
-  }, [])
-);
+      // Simulate service reloading until backend integration.
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    } catch (error) {
+      console.error("Failed to refresh Home screen:", error);
+    } finally {
+      setIsServicesLoading(false);
+      setIsRefreshing(false);
+    }
+  };
+
+  // Temporary loading simulation until services come from the backend.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsServicesLoading(false);
+    }, 900);
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Refresh unread notification count when Home screen gets focus.
+  useFocusEffect(
+    useCallback(() => {
+      const loadUnreadCount = async () => {
+        try {
+          const count = await getUnreadNotificationCount();
+          setUnreadCount(count);
+        } catch (error) {
+          console.error("Failed to load notifications:", error);
+        }
+      };
+
+      loadUnreadCount();
+    }, []),
+  );
+
+  // Navigate to selected service.
+  const openService = (serviceName: string) => {
+    router.push({
+      pathname: "/service/[name]",
+      params: { name: serviceName },
+    });
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={onRefresh}
+            colors={["#247451"]}
+            tintColor="#247451"
+          />
+        }
       >
         {/* Header */}
         <View style={styles.header}>
           <View>
             <Text style={styles.greeting}>Good morning 👋</Text>
             <Text style={styles.username}>Hi, Suravi</Text>
-
-            <Text style={styles.location}>📍 West Bengal, Kolkata</Text>
+            <Text style={styles.location}>
+              📍 West Bengal, Kolkata
+            </Text>
           </View>
 
           <Pressable
-  style={styles.notification}
-  onPress={() => router.push('/notifications')}
->
-  <Text style={styles.bell}>🔔</Text>
+            style={styles.notification}
+            onPress={() => router.push("/notifications")}
+          >
+            <Text style={styles.bell}>🔔</Text>
 
-  {unreadCount > 0 && (
-    <View style={styles.notificationBadge}>
-      <Text style={styles.notificationBadgeText}>
-        {unreadCount > 99 ? '99+' : unreadCount}
-      </Text>
-    </View>
-  )}
-</Pressable>
+            {unreadCount > 0 && (
+              <View style={styles.notificationBadge}>
+                <Text style={styles.notificationBadgeText}>
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </Text>
+              </View>
+            )}
+          </Pressable>
         </View>
 
         {/* Search Bar */}
@@ -64,7 +166,16 @@ useFocusEffect(
             style={styles.searchInput}
             placeholder="What service do you need today?"
             placeholderTextColor="#999999"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            autoCapitalize="none"
           />
+
+          {searchQuery.length > 0 && (
+            <Pressable onPress={() => setSearchQuery("")}>
+              <Text style={styles.clearSearch}>✕</Text>
+            </Pressable>
+          )}
         </View>
 
         {/* Promotional Offer */}
@@ -84,6 +195,7 @@ useFocusEffect(
 
           <Text style={styles.offerEmoji}>🏠</Text>
         </View>
+
         {/* Booking Options */}
         <View style={styles.bookingSection}>
           <Text style={styles.bookingSectionTitle}>
@@ -99,9 +211,11 @@ useFocusEffect(
               <Text style={styles.bookingIcon}>⚡</Text>
               <Text style={styles.instantTitle}>Book in</Text>
               <Text style={styles.instantTitle}>10 mins</Text>
+
               <Text style={styles.instantSubtitle}>
                 Nearest worker assigned
               </Text>
+
               <Text style={styles.bookingArrow}>→</Text>
             </Pressable>
 
@@ -113,114 +227,103 @@ useFocusEffect(
               <Text style={styles.bookingIcon}>📅</Text>
               <Text style={styles.scheduleTitle}>Schedule</Text>
               <Text style={styles.scheduleTitle}>for later</Text>
-              <Text style={styles.scheduleSubtitle}>Choose date & time</Text>
+
+              <Text style={styles.scheduleSubtitle}>
+                Choose date & time
+              </Text>
+
               <Text style={styles.bookingArrowGreen}>→</Text>
             </Pressable>
           </View>
         </View>
+
         {/* Services Section */}
         <View style={styles.servicesSection}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Services</Text>
-            <Pressable>
+            <View>
+              <Text style={styles.sectionTitle}>Our Services</Text>
+              <Text style={styles.serviceSubtitle}>
+                What can we help you with?
+              </Text>
+            </View>
+
+            <Pressable onPress={() => router.push("/explore")}>
               <Text style={styles.seeAll}>See all →</Text>
             </Pressable>
           </View>
 
-          <View style={styles.servicesGrid}>
-            {[
-              { name: "Electrician", icon: "⚡", color: "#EAF5EF" },
-              { name: "Plumber", icon: "🚰", color: "#EDF2FC" },
-              { name: "Carpenter", icon: "🪚", color: "#FFF4E9" },
-              { name: "Cleaning", icon: "🧹", color: "#F8EFF8" },
-              { name: "Painting", icon: "🖌️", color: "#FCEFF0" },
-              { name: "Appliance", icon: "🔧", color: "#EAF7EF" },
-            ].map((service) => (
-              <Pressable
-                key={service.name}
-                style={[styles.serviceCard, { backgroundColor: service.color }]}
-                onPress={() =>
-                  router.push({
-                    pathname: "/service/[name]",
-                    params: { name: service.name },
-                  })
-                }
-              >
-                <Text style={styles.serviceIcon}>{service.icon}</Text>
-                <Text style={styles.serviceName}>{service.name}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
+          {/* Loading Skeleton */}
+          {isServicesLoading ? (
+            <View style={styles.servicesGrid}>
+              {services.map((service) => (
+                <View key={service.name} style={styles.skeletonCard}>
+                  <View style={styles.skeletonIcon} />
 
-        {/* Nearby Verified Workers
-        <View style={styles.workersSection}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Nearby Verified Workers</Text>
-
-            <Pressable>
-              <Text style={styles.seeAll}>See all →</Text>
-            </Pressable>
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.workersList}
-          >
-            {[
-              {
-                id: "1",
-                name: "Ravi Kumar",
-                job: "Electrician",
-                rating: "4.9",
-                jobs: "142 jobs",
-                image: "https://i.pravatar.cc/150?img=12",
-              },
-              {
-                id: "2",
-                name: "Priya Singh",
-                job: "Cleaner",
-                rating: "4.8",
-                jobs: "98 jobs",
-                image: "https://i.pravatar.cc/150?img=47",
-              },
-              {
-                id: "3",
-                name: "Arjun Mehta",
-                job: "Plumber",
-                rating: "4.7",
-                jobs: "85 jobs",
-                image: "https://i.pravatar.cc/150?img=13",
-              },
-            ].map((worker) => (
-              <Pressable key={worker.id} style={styles.workerCard}>
-                <View style={styles.workerImageContainer}>
-                  <Image
-                    source={{ uri: worker.image }}
-                    style={styles.workerImage}
-                  />
-
-                  <View style={styles.verifiedBadge}>
-                    <Text style={styles.verifiedText}>✓</Text>
+                  <View style={styles.skeletonBottom}>
+                    <View style={styles.skeletonTitle} />
+                    <View style={styles.skeletonArrow} />
                   </View>
                 </View>
+              ))}
+            </View>
+          ) : filteredServices.length > 0 ? (
+            /* Service Cards */
+            <View style={styles.servicesGrid}>
+              {filteredServices.map((service) => (
+                <Pressable
+                  key={service.name}
+                  style={styles.serviceCard}
+                  onPress={() => openService(service.name)}
+                >
+                  <ImageBackground
+                    source={{ uri: service.image }}
+                    style={styles.serviceImage}
+                    imageStyle={styles.serviceImageRadius}
+                    resizeMode="cover"
+                  >
+                    <View style={styles.serviceImageOverlay} />
 
-                <Text style={styles.workerName}>{worker.name}</Text>
+                    <View style={styles.serviceIconBadge}>
+                      <Text style={styles.serviceIcon}>
+                        {service.icon}
+                      </Text>
+                    </View>
 
-                <Text style={styles.workerJob}>{worker.job}</Text>
+                    <View style={styles.serviceCardBottom}>
+                      <Text style={styles.serviceName}>
+                        {service.name}
+                      </Text>
+                      <Text style={styles.serviceArrow}>↗</Text>
+                    </View>
+                  </ImageBackground>
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            /* Empty Search State */
+            <View style={styles.emptySearchContainer}>
+              <Text style={styles.emptySearchIcon}>🔍</Text>
 
-                <Text style={styles.workerRating}>
-                  ★ {worker.rating}
-                  <Text style={styles.workerJobs}>
-                    {" · "}
-                    {worker.jobs}
-                  </Text>
+              <Text style={styles.emptySearchTitle}>
+                No services found
+              </Text>
+
+              <Text style={styles.emptySearchMessage}>
+                We couldn't find "{searchQuery}".
+                {"\n"}Try searching for another service.
+              </Text>
+
+              <Pressable
+                style={styles.clearSearchButton}
+                onPress={() => setSearchQuery("")}
+              >
+                <Text style={styles.clearSearchButtonText}>
+                  Clear Search
                 </Text>
               </Pressable>
-            ))}
-          </ScrollView>
-        </View> */}
+            </View>
+          )}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -231,33 +334,40 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#F8F8F5",
   },
+
   content: {
     paddingHorizontal: 18,
     paddingTop: 12,
     paddingBottom: 30,
   },
+
+  // Header
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 20,
   },
+
   greeting: {
     fontSize: 13,
     color: "#777777",
   },
+
   username: {
     fontSize: 21,
     fontWeight: "bold",
     color: "#252525",
     marginTop: 3,
   },
+
   location: {
     fontSize: 12,
     color: "#245C42",
     marginTop: 7,
     fontWeight: "500",
   },
+
   notification: {
     width: 42,
     height: 42,
@@ -267,10 +377,34 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     elevation: 2,
   },
+
   bell: {
     fontSize: 23,
     color: "#245C42",
   },
+
+  notificationBadge: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    backgroundColor: "#D58A37",
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: "#FFFFFF",
+  },
+
+  notificationBadgeText: {
+    color: "#FFFFFF",
+    fontSize: 9,
+    fontWeight: "bold",
+  },
+
+  // Search
   searchContainer: {
     height: 46,
     backgroundColor: "#FFFFFF",
@@ -280,16 +414,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     elevation: 2,
   },
+
   searchIcon: {
     fontSize: 23,
     color: "#777777",
     marginRight: 10,
   },
+
   searchInput: {
     flex: 1,
     fontSize: 13,
     color: "#333333",
   },
+
+  clearSearch: {
+    fontSize: 17,
+    color: "#777777",
+    paddingLeft: 8,
+    paddingRight: 3,
+  },
+
+  // Promotional Banner
   offerBanner: {
     backgroundColor: "#247451",
     borderRadius: 17,
@@ -301,21 +446,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     elevation: 3,
   },
+
   offerContent: {
     flex: 1,
   },
+
   offerLabel: {
     color: "#D6E9DC",
     fontSize: 10,
     fontWeight: "600",
     marginBottom: 5,
   },
+
   offerTitle: {
     color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "bold",
     lineHeight: 20,
   },
+
   claimButton: {
     backgroundColor: "#D58A37",
     paddingHorizontal: 13,
@@ -324,138 +473,36 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     marginTop: 9,
   },
+
   claimText: {
     color: "#FFFFFF",
     fontSize: 11,
     fontWeight: "bold",
   },
+
   offerEmoji: {
     fontSize: 43,
     marginHorizontal: 10,
   },
 
-  servicesSection: {
-    marginTop: 22,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#252525",
-  },
-  seeAll: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#245C42",
-  },
-  servicesGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    rowGap: 10,
-  },
-  serviceCard: {
-    width: "31.5%",
-    height: 88,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  serviceIcon: {
-    fontSize: 23,
-  },
-  serviceName: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#333333",
-  },
-
-  workersSection: {
-    marginTop: 24,
-    marginBottom: 15,
-  },
-  workersList: {
-    gap: 12,
-    paddingVertical: 5,
-    paddingRight: 10,
-  },
-  workerCard: {
-    width: 140,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 17,
-    padding: 12,
-    alignItems: "center",
-    elevation: 2,
-  },
-  workerImageContainer: {
-    position: "relative",
-    marginBottom: 9,
-  },
-  workerImage: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    backgroundColor: "#E5E5E5",
-  },
-  verifiedBadge: {
-    position: "absolute",
-    bottom: 0,
-    right: -2,
-    backgroundColor: "#247451",
-    width: 19,
-    height: 19,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  verifiedText: {
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "bold",
-  },
-  workerName: {
-    fontSize: 12,
-    fontWeight: "bold",
-    color: "#252525",
-  },
-  workerJob: {
-    fontSize: 11,
-    color: "#777777",
-    marginTop: 4,
-  },
-  workerRating: {
-    fontSize: 11,
-    color: "#C08032",
-    fontWeight: "bold",
-    marginTop: 8,
-  },
-  workerJobs: {
-    color: "#999999",
-    fontWeight: "normal",
-  },
-  // Booking options
+  // Booking Options
   bookingSection: {
     marginTop: 22,
   },
+
   bookingSectionTitle: {
     fontSize: 17,
     fontWeight: "bold",
     color: "#252525",
     marginBottom: 12,
   },
+
   bookingOptions: {
     flexDirection: "row",
     justifyContent: "space-between",
     gap: 10,
   },
+
   instantCard: {
     width: "48.5%",
     backgroundColor: "#247451",
@@ -465,6 +512,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     elevation: 2,
   },
+
   scheduleCard: {
     width: "48.5%",
     backgroundColor: "#EAF5EF",
@@ -474,32 +522,38 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     elevation: 2,
   },
+
   bookingIcon: {
     fontSize: 21,
     marginBottom: 8,
   },
+
   instantTitle: {
     fontSize: 16,
     fontWeight: "bold",
     color: "#FFFFFF",
   },
+
   scheduleTitle: {
     fontSize: 16,
     fontWeight: "bold",
     color: "#245C42",
   },
+
   instantSubtitle: {
     fontSize: 10,
     color: "#E2F0E7",
     marginTop: 6,
     lineHeight: 14,
   },
+
   scheduleSubtitle: {
     fontSize: 10,
     color: "#547360",
     marginTop: 6,
     lineHeight: 14,
   },
+
   bookingArrow: {
     fontSize: 20,
     fontWeight: "bold",
@@ -508,6 +562,7 @@ const styles = StyleSheet.create({
     right: 12,
     bottom: 12,
   },
+
   bookingArrowGreen: {
     fontSize: 20,
     fontWeight: "bold",
@@ -516,24 +571,177 @@ const styles = StyleSheet.create({
     right: 12,
     bottom: 12,
   },
-  notificationBadge: {
-  position: 'absolute',
-  top: 4,
-  right: 4,
-  backgroundColor: '#D58A37',
-  minWidth: 16,
-  height: 16,
-  borderRadius: 8,
-  alignItems: 'center',
-  justifyContent: 'center',
-  paddingHorizontal: 3,
-  borderWidth: 1.5,
-  borderColor: '#FFFFFF',
-},
 
-notificationBadgeText: {
-  color: '#FFFFFF',
-  fontSize: 9,
-  fontWeight: 'bold',
-},
+  // Services
+  servicesSection: {
+    marginTop: 25,
+  },
+
+  sectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 15,
+  },
+
+  sectionTitle: {
+    fontSize: 19,
+    fontWeight: "bold",
+    color: "#252525",
+  },
+
+  serviceSubtitle: {
+    fontSize: 11,
+    color: "#888888",
+    marginTop: 4,
+  },
+
+  seeAll: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#245C42",
+  },
+
+  servicesGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 13,
+  },
+
+  serviceCard: {
+    width: "48.5%",
+    height: 125,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: "#E5E5E5",
+    elevation: 3,
+  },
+
+  // Skeleton Loading Cards
+  skeletonCard: {
+    width: "48.5%",
+    height: 125,
+    borderRadius: 16,
+    padding: 10,
+    justifyContent: "space-between",
+    backgroundColor: "#E4E9E5",
+    overflow: "hidden",
+  },
+
+  skeletonIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: "#D2DAD4",
+  },
+
+  skeletonBottom: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+
+  skeletonTitle: {
+    width: "58%",
+    height: 13,
+    borderRadius: 6,
+    backgroundColor: "#D2DAD4",
+  },
+
+  skeletonArrow: {
+    width: 17,
+    height: 17,
+    borderRadius: 5,
+    backgroundColor: "#D2DAD4",
+  },
+
+  serviceImage: {
+    flex: 1,
+    justifyContent: "space-between",
+    padding: 10,
+  },
+
+  serviceImageRadius: {
+    borderRadius: 16,
+  },
+
+  serviceImageOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.28)",
+  },
+
+  serviceIconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.95)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  serviceIcon: {
+    fontSize: 20,
+  },
+
+  serviceCardBottom: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+
+  serviceName: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "bold",
+  },
+
+  serviceArrow: {
+    color: "#FFFFFF",
+    fontSize: 19,
+    fontWeight: "bold",
+  },
+
+  // Empty Search State
+  emptySearchContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 35,
+    paddingHorizontal: 20,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+  },
+
+  emptySearchIcon: {
+    fontSize: 35,
+    marginBottom: 12,
+  },
+
+  emptySearchTitle: {
+    fontSize: 17,
+    fontWeight: "bold",
+    color: "#252525",
+    marginBottom: 7,
+  },
+
+  emptySearchMessage: {
+    fontSize: 12,
+    color: "#888888",
+    textAlign: "center",
+    lineHeight: 19,
+  },
+
+  clearSearchButton: {
+    backgroundColor: "#247451",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+    marginTop: 16,
+  },
+
+  clearSearchButtonText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "bold",
+  },
 });
