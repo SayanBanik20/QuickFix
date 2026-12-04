@@ -63,3 +63,68 @@ export const Spacing = {
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
+
+// QuickFix Brand Colors
+export const QuickFixColors = {
+  primary: '#245C42',
+  primaryLight: '#247451',
+  primaryDark: '#19452F',
+
+  background: '#F8F8F5',
+  surface: '#FFFFFF',
+
+  accent: '#D58A37',
+  accentLight: '#F8E9D5',
+
+  text: '#252525',
+  textSecondary: '#777777',
+  textMuted: '#999999',
+
+  border: '#E5E7E3',
+
+  success: '#2E8B57',
+  warning: '#E5A000',
+  error: '#D64545',
+
+  white: '#FFFFFF',
+  black: '#000000',
+} as const;
+
+// Shared Border Radius
+export const Radius = {
+  small: 8,
+  medium: 12,
+  large: 16,
+  extraLarge: 20,
+  round: 999,
+} as const;
+
+// Shared Typography Sizes
+export const Typography = {
+  small: 11,
+  caption: 12,
+  body: 14,
+  subtitle: 16,
+  heading: 19,
+  title: 22,
+  largeTitle: 28,
+} as const;
+
+// Shared Shadows
+export const Shadows = {
+  small: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  medium: {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    elevation: 4,
+  },
+} as const;
+
