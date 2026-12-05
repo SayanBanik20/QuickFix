@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -9,11 +8,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { Stack } from "expo-router";
-import {
-  DarkTheme,
-  DefaultTheme,
-  ThemeProvider,
-} from "expo-router";
+import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
 
 function AnimatedSplash() {
   const [visible, setVisible] = useState(true);
@@ -62,9 +57,7 @@ function AnimatedSplash() {
   if (!visible) return null;
 
   return (
-    <Animated.View
-      style={[styles.splash, { opacity: splashOpacity }]}
-    >
+    <Animated.View style={[styles.splash, { opacity: splashOpacity }]}>
       <Animated.View
         style={{
           alignItems: "center",
@@ -98,9 +91,7 @@ function AnimatedSplash() {
           />
         </View>
 
-        <Text style={styles.bottomText}>
-          MADE FOR YOUR COMFORT
-        </Text>
+        <Text style={styles.bottomText}>MADE FOR YOUR COMFORT</Text>
       </View>
     </Animated.View>
   );
@@ -110,12 +101,15 @@ export default function RootLayout() {
   const colorScheme = useColorScheme();
 
   return (
-    <ThemeProvider
-      value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
-    >
+    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
       <View style={{ flex: 1 }}>
-        <Stack screenOptions={{ headerShown: false }}>
+        <Stack
+          screenOptions={{ headerShown: false }}
+          // initialRouteName="role-selection"
+        >
+          <Stack.Screen name="role-selection" />
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="(worker)" />
           <Stack.Screen name="service/[name]" />
         </Stack>
 
