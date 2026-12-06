@@ -16,7 +16,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-
+import { logoutUser } from "@/utils/authStorage";
 export default function ProfileScreen() {
   const router = useRouter();
 
@@ -56,24 +56,29 @@ export default function ProfileScreen() {
   };
 
   const confirmLogout = () => {
-    Alert.alert(
-      "Log out",
-      "Are you sure you want to log out?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Log out",
-          style: "destructive",
-          onPress: () => {
+  Alert.alert(
+    "Log out",
+    "Are you sure you want to log out?",
+    [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Log out",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await logoutUser();
+            router.replace("/(auth)" as any);
+          } catch (error) {
             Alert.alert(
-              "Demo profile",
-              "Authentication and logout will be connected when the backend is ready."
+              "Error",
+              "Unable to log out. Please try again."
             );
-          },
+          }
         },
-      ]
-    );
-  };
+      },
+    ]
+  );
+};
 
   const MenuItem = ({
     icon,

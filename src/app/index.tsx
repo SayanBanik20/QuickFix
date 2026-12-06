@@ -1,47 +1,68 @@
-import { useEffect } from 'react';
+
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { getUserRole } from '@/utils/roleStorage';
+import { getAuthUser } from '@/utils/authStorage';
 import { QuickFixColors } from '@/constants/theme';
 
 export default function Index() {
   const router = useRouter();
+  const [checking, setChecking] = useState(true);
 
   useEffect(() => {
-    const checkUserRole = async () => {
+    const checkAuthentication = async () => {
       try {
-        const role = await getUserRole();
+        const user = await getAuthUser();
 
-        if (role === 'customer') {
-          router.replace('/(tabs)' as any);
-        } else if (role === 'worker') {
-          router.replace('/(worker)' as any);
-        } else {
-          router.replace('/role-selection' as any);
+        if (!user) {
+          router.replace('/(auth)' as any);
+          return;
         }
+
+        if (user.role === 'customer') {
+          router.replace('/(tabs)' as any);
+          return;
+        }
+
+        if (
+          user.role === 'worker' &&
+          user.verificationStatus === 'approved'
+        ) {
+          router.replace('/(worker)' as any);
+          return;
+        }
+
+        // Pending workers must not enter the Worker dashboard.
+        router.replace('/(auth)/worker-login' as any);
       } catch (error) {
-        console.error('Failed to load user role:', error);
-        router.replace('/role-selection' as any);
+        console.error('Authentication check failed:', error);
+        router.replace('/(auth)' as any);
+      } finally {
+        setChecking(false);
       }
     };
 
-    checkUserRole();
+    checkAuthentication();
   }, [router]);
 
-  return (
-    <View
-      style={{
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: QuickFixColors.background,
-      }}
-    >
-      <ActivityIndicator
-        size="large"
-        color={QuickFixColors.primary}
-      />
-    </View>
-  );
+  if (checking) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          alignItems: 'center',
+          backgroundColor: QuickFixColors.background,
+        }}
+      >
+        <ActivityIndicator
+          size="large"
+          color={QuickFixColors.primary}
+        />
+      </View>
+    );
+  }
+
+  return null;
 }
