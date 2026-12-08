@@ -1,9 +1,13 @@
 
-import { Alert, Pressable, Text, StyleSheet } from 'react-native';
+import {
+  Alert,
+  Pressable,
+  Text,
+  StyleSheet,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { logoutUser } from '@/utils/authStorage';
-import { QuickFixColors, Radius } from '@/constants/theme';
 
 export default function LogoutButton() {
   const router = useRouter();
@@ -25,7 +29,10 @@ export default function LogoutButton() {
               await logoutUser();
               router.replace('/(auth)' as any);
             } catch (error) {
-              Alert.alert('Error', 'Unable to logout. Please try again.');
+              Alert.alert(
+                'Error',
+                'Unable to logout. Please try again.'
+              );
             }
           },
         },
@@ -34,24 +41,29 @@ export default function LogoutButton() {
   };
 
   return (
-    <Pressable style={styles.button} onPress={handleLogout}>
-      <Text style={styles.text}>Logout</Text>
+    <Pressable
+      style={styles.button}
+      onPress={handleLogout}
+    >
+      <Text style={styles.text}>Sign Out</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
-    backgroundColor: QuickFixColors.surface,
+    width: '100%',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: QuickFixColors.error,
-    borderRadius: Radius.medium,
-    padding: 15,
+    borderColor: '#D9534F',
+    borderRadius: 14,
+    paddingVertical: 16,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   text: {
-    color: QuickFixColors.error,
+    color: '#D9534F',
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
   },
 });
