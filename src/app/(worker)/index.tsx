@@ -1,47 +1,250 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   ScrollView,
   Pressable,
   StyleSheet,
+  Modal,
+  Alert,
+  Linking,
+  ActivityIndicator,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { saveWorkerJob } from '@/utils/workerJobsStorage';
+import { useRouter } from 'expo-router';
+
+import {
+  saveWorkerJob,
+  getWorkerJobs,
+} from '@/utils/workerJobsStorage';
+
 import {
   QuickFixColors,
   Radius,
   Typography,
 } from '@/constants/theme';
 
+type JobDetails = {
+  id: string;
+  serviceName: string;
+  customerName: string;
+  location: string;
+  scheduledTime: string;
+  estimatedPayment: number;
+  description: string;
+  status: 'accepted' | 'ongoing' | 'completed' | 'declined';
+  isIncoming?: boolean;
+};
+
+const INCOMING_JOB: JobDetails = {
+  id: 'request-ac-repair-rahul',
+  serviceName: 'AC Repair',
+  customerName: 'Rahul Sharma',
+  location: 'Bansdroni, Kolkata',
+  scheduledTime: 'Today · 4:30 PM',
+  estimatedPayment: 650,
+  description:
+    'Customer needs assistance with an air conditioner inspection and repair. Please check the unit and discuss the issue with the customer.',
+  status: 'accepted',
+  isIncoming: true,
+};
+
+// These are sample upcoming jobs until real booking data is connected.
+const SAMPLE_UPCOMING_JOBS: JobDetails[] = [
+  {
+    id: 'sample-plumbing-amit',
+    serviceName: 'Plumbing Repair',
+    customerName: 'Amit Das',
+    location: 'Tollygunge, Kolkata',
+    scheduledTime: 'Tomorrow · 10:00 AM',
+    estimatedPayment: 500,
+    description: 'Sample plumbing repair booking.',
+    status: 'accepted',
+  },
+  {
+    id: 'sample-electrical-priya',
+    serviceName: 'Electrical Repair',
+    customerName: 'Priya Roy',
+    location: 'Garia, Kolkata',
+    scheduledTime: '7 Dec · 2:30 PM',
+    estimatedPayment: 700,
+    description: 'Sample electrical repair booking.',
+    status: 'accepted',
+  },
+];
+
 export default function WorkerHomeScreen() {
+  const router = useRouter();
+
   const [isOnline, setIsOnline] = useState(false);
-  const [isRequestVisible, setIsRequestVisible] = useState(true);
+  const [isRequestVisible, setIsRequestVisible] = useState(false);
+  const [selectedJob, setSelectedJob] = useState<JobDetails | null>(null);
+  const [workerJobs, setWorkerJobs] = useState<JobDetails[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isProcessing, setIsProcessing] = useState(false);
 
-const handleAccept = async () => {
-  try {
-    await saveWorkerJob({
-      id: 'request-ac-repair-rahul',
-      serviceName: 'AC Repair',
-      customerName: 'Rahul Sharma',
-      location: 'Bansdroni, Kolkata',
-      scheduledTime: 'Today · 4:30 PM',
-      estimatedPayment: 650,
-      status: 'accepted',
-    });
+  // Load saved jobs and check whether the incoming request was handled.
+  useEffect(() => {
+    const loadJobs = async () => {
+      try {
+        const jobs = await getWorkerJobs();
 
-    setIsRequestVisible(false);
-  } catch (error) {
-    console.error('Failed to accept job:', error);
-  }
-};
+        setWorkerJobs(jobs as JobDetails[]);
 
-const handleDecline = () => {
-  setIsRequestVisible(false);
-};
+        const alreadyHandled = jobs.some(
+          (job) => job.id === INCOMING_JOB.id
+        );
+
+        setIsRequestVisible(!alreadyHandled);
+      } catch (error) {
+        console.error('Failed to load worker jobs:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadJobs();
+  }, []);
+
+  // Open Google Maps using the customer's address.
+  const openCustomerLocation = async (location: string) => {
+    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      location
+    )}`;
+
+    try {
+      await Linking.openURL(url);
+    } catch (error) {
+      Alert.alert('Unable to open Maps', 'Please try again.');
+    }
+  };
+
+  // Open worker jobs tab.
+  const openAllJobs = () => {
+    router.push('/(worker)/jobs' as any);
+  };
+
+  // Accept incoming job.
+  const handleAccept = async () => {
+    if (isProcessing) return;
+
+    setIsProcessing(true);
+
+    try {
+      await saveWorkerJob({
+        id: INCOMING_JOB.id,
+        serviceName: INCOMING_JOB.serviceName,
+        customerName: INCOMING_JOB.customerName,
+        location: INCOMING_JOB.location,
+        scheduledTime: INCOMING_JOB.scheduledTime,
+        estimatedPayment: INCOMING_JOB.estimatedPayment,
+        status: 'accepted',
+      });
+
+      setWorkerJobs((previous) => [
+        ...previous.filter((job) => job.id !== INCOMING_JOB.id),
+        INCOMING_JOB,
+      ]);
+
+      setIsRequestVisible(false);
+      setSelectedJob(null);
+
+      Alert.alert(
+        'Job Accepted',
+        'The job has been added to your Accepted Jobs.'
+      );
+    } catch (error) {
+      console.error('Failed to accept job:', error);
+      Alert.alert('Error', 'Could not accept this job. Please try again.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // Decline incoming job.
+  const handleDecline = () => {
+    Alert.alert(
+      'Decline Job',
+      'Are you sure you want to decline this job request?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Decline',
+          style: 'destructive',
+          onPress: async () => {
+            setIsProcessing(true);
+
+            try {
+              await saveWorkerJob({
+                id: INCOMING_JOB.id,
+                serviceName: INCOMING_JOB.serviceName,
+                customerName: INCOMING_JOB.customerName,
+                location: INCOMING_JOB.location,
+                scheduledTime: INCOMING_JOB.scheduledTime,
+                estimatedPayment: INCOMING_JOB.estimatedPayment,
+                status: 'declined',
+              });
+
+              setWorkerJobs((previous) => [
+                ...previous.filter((job) => job.id !== INCOMING_JOB.id),
+                { ...INCOMING_JOB, status: 'declined' },
+              ]);
+
+              setIsRequestVisible(false);
+              setSelectedJob(null);
+            } catch (error) {
+              console.error('Failed to decline job:', error);
+              Alert.alert('Error', 'Could not decline this job.');
+            } finally {
+              setIsProcessing(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const acceptedJobs = workerJobs.filter(
+    (job) => job.status === 'accepted' || job.status === 'ongoing'
+  );
+
+  const todayJobs = acceptedJobs.length;
+
+  const todayEarnings = workerJobs
+    .filter((job) => job.status === 'completed')
+    .reduce((total, job) => total + job.estimatedPayment, 0);
+
+  const openNotifications = () => {
+    Alert.alert(
+      'Notifications',
+      'You have no new notifications right now.'
+    );
+  };
+
+  const openRatingInfo = () => {
+    Alert.alert(
+      'Your Rating',
+      'Your customer rating will appear here when reviews are available.'
+    );
+  };
+
+  const openEarningsInfo = () => {
+    Alert.alert(
+      "Today's Earnings",
+      `Your recorded earnings are ₹${todayEarnings}. Completed-job earnings will appear here.`
+    );
+  };
+
+  const openJobDetails = (job: JobDetails) => {
+    setSelectedJob(job);
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
@@ -55,7 +258,10 @@ const handleDecline = () => {
             <Text style={styles.name}>Worker 👋</Text>
           </View>
 
-          <Pressable style={styles.notificationButton}>
+          <Pressable
+            style={styles.notificationButton}
+            onPress={openNotifications}
+          >
             <Ionicons
               name="notifications-outline"
               size={23}
@@ -65,7 +271,7 @@ const handleDecline = () => {
           </Pressable>
         </View>
 
-        {/* Availability Card */}
+        {/* Availability */}
         <View style={styles.statusCard}>
           <View style={styles.statusInfo}>
             <View
@@ -93,7 +299,7 @@ const handleDecline = () => {
           </View>
 
           <Pressable
-            onPress={() => setIsOnline(!isOnline)}
+            onPress={() => setIsOnline((previous) => !previous)}
             style={[
               styles.statusButton,
               {
@@ -111,8 +317,10 @@ const handleDecline = () => {
 
         {/* Dashboard Statistics */}
         <View style={styles.statsContainer}>
-          {/* Today's Jobs */}
-          <View style={styles.statCard}>
+          <Pressable
+            style={styles.statCard}
+            onPress={openAllJobs}
+          >
             <View style={styles.statIcon}>
               <Ionicons
                 name="briefcase-outline"
@@ -121,12 +329,14 @@ const handleDecline = () => {
               />
             </View>
 
-            <Text style={styles.statValue}>08</Text>
-            <Text style={styles.statLabel}>Today's Jobs</Text>
-          </View>
+            <Text style={styles.statValue}>{todayJobs}</Text>
+            <Text style={styles.statLabel}>Active Jobs</Text>
+          </Pressable>
 
-          {/* Rating */}
-          <View style={styles.statCard}>
+          <Pressable
+            style={styles.statCard}
+            onPress={openRatingInfo}
+          >
             <View style={styles.statIcon}>
               <Ionicons
                 name="star"
@@ -137,10 +347,12 @@ const handleDecline = () => {
 
             <Text style={styles.statValue}>4.8</Text>
             <Text style={styles.statLabel}>Rating</Text>
-          </View>
+          </Pressable>
 
-          {/* Today's Earnings */}
-          <View style={styles.statCard}>
+          <Pressable
+            style={styles.statCard}
+            onPress={openEarningsInfo}
+          >
             <View style={styles.statIcon}>
               <Ionicons
                 name="wallet-outline"
@@ -149,242 +361,374 @@ const handleDecline = () => {
               />
             </View>
 
-            <Text style={styles.statValue}>₹2.4k</Text>
-            <Text style={styles.statLabel}>Today's Earnings</Text>
+            <Text style={styles.statValue}>
+              ₹{todayEarnings}
+            </Text>
+            <Text style={styles.statLabel}>Earnings</Text>
+          </Pressable>
+        </View>
+
+        {/* Incoming Job Request */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>
+            Incoming Job Requests
+          </Text>
+
+          {isRequestVisible && (
+            <View style={styles.newBadge}>
+              <Text style={styles.newBadgeText}>NEW</Text>
+            </View>
+          )}
+        </View>
+
+        {isLoading ? (
+          <View style={styles.emptyRequestCard}>
+            <ActivityIndicator
+              size="small"
+              color={QuickFixColors.primary}
+            />
+            <Text style={styles.emptyRequestText}>
+              Loading job requests...
+            </Text>
           </View>
-                </View>
-
-        {/* Incoming Job Request */}
-        {/* Incoming Job Request */}
-{isRequestVisible && (
-  <>
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionTitle}>New Job Request</Text>
-      <View style={styles.newBadge}>
-        <Text style={styles.newBadgeText}>NEW</Text>
-      </View>
-    </View>
-
-    <View style={styles.requestCard}>
-      <View style={styles.requestTop}>
-        <View>
-          <Text style={styles.serviceName}>AC Repair</Text>
-          <Text style={styles.customerName}>Rahul Sharma</Text>
-        </View>
-
-        <View style={styles.requestIcon}>
-          <Ionicons
-            name="snow-outline"
-            size={25}
-            color={QuickFixColors.primary}
-          />
-        </View>
-      </View>
-
-      <View style={styles.requestDetail}>
-        <Ionicons
-          name="location-outline"
-          size={17}
-          color={QuickFixColors.textSecondary}
-        />
-        <Text style={styles.requestDetailText}>
-          Bansdroni, Kolkata · 2.5 km away
-        </Text>
-      </View>
-
-      <View style={styles.requestDetail}>
-        <Ionicons
-          name="time-outline"
-          size={17}
-          color={QuickFixColors.textSecondary}
-        />
-        <Text style={styles.requestDetailText}>
-          Today · 4:30 PM
-        </Text>
-      </View>
-
-      <View style={styles.requestDivider} />
-
-      <View style={styles.requestFooter}>
-        <View>
-          <Text style={styles.earningLabel}>Estimated payment</Text>
-          <Text style={styles.earningValue}>₹650</Text>
-        </View>
-
-        <View style={styles.requestActions}>
+        ) : isRequestVisible ? (
           <Pressable
-            style={styles.declineButton}
-            onPress={handleDecline}
+            style={styles.requestCard}
+            onPress={() => openJobDetails(INCOMING_JOB)}
           >
-            <Text style={styles.declineText}>Decline</Text>
-          </Pressable>
+            <View style={styles.requestTop}>
+              <View>
+                <Text style={styles.serviceName}>
+                  {INCOMING_JOB.serviceName}
+                </Text>
 
-          <Pressable
-            style={styles.acceptButton}
-            onPress={handleAccept}
-          >
-            <Text style={styles.acceptText}>Accept</Text>
-          </Pressable>
-        </View>
-      </View>
-    </View>
-  </>
-)}
+                <Text style={styles.customerName}>
+                  Customer: {INCOMING_JOB.customerName}
+                </Text>
+              </View>
 
-        <View style={styles.requestCard}>
-          <View style={styles.requestTop}>
-            <View>
-              <Text style={styles.serviceName}>AC Repair</Text>
-              <Text style={styles.customerName}>Rahul Sharma</Text>
+              <View style={styles.requestIcon}>
+                <Ionicons
+                  name="snow-outline"
+                  size={25}
+                  color={QuickFixColors.primary}
+                />
+              </View>
             </View>
 
-            <View style={styles.requestIcon}>
+            <View style={styles.requestDetail}>
               <Ionicons
-                name="snow-outline"
-                size={25}
-                color={QuickFixColors.primary}
+                name="calendar-outline"
+                size={16}
+                color={QuickFixColors.textSecondary}
               />
+              <Text style={styles.requestDetailText}>
+                {INCOMING_JOB.scheduledTime}
+              </Text>
             </View>
-          </View>
 
-          <View style={styles.requestDetail}>
+            <View style={styles.requestDetail}>
+              <Ionicons
+                name="location-outline"
+                size={16}
+                color={QuickFixColors.textSecondary}
+              />
+              <Text style={styles.requestDetailText}>
+                {INCOMING_JOB.location}
+              </Text>
+            </View>
+
+            <View style={styles.requestDivider} />
+
+            <View style={styles.requestFooter}>
+              <View>
+                <Text style={styles.earningLabel}>
+                  ESTIMATED PAYMENT
+                </Text>
+
+                <Text style={styles.earningValue}>
+                  ₹{INCOMING_JOB.estimatedPayment}
+                </Text>
+              </View>
+
+              <View style={styles.openDetailsHint}>
+                <Text style={styles.openDetailsText}>
+                  View details
+                </Text>
+                <Ionicons
+                  name="chevron-forward"
+                  size={16}
+                  color={QuickFixColors.primary}
+                />
+              </View>
+            </View>
+          </Pressable>
+        ) : (
+          <View style={styles.emptyRequestCard}>
             <Ionicons
-              name="location-outline"
-              size={17}
-              color={QuickFixColors.textSecondary}
+              name="clipboard-outline"
+              size={36}
+              color="#9CA3AF"
             />
-            <Text style={styles.requestDetailText}>
-              Bansdroni, Kolkata · 2.5 km away
+
+            <Text style={styles.emptyRequestTitle}>
+              No new job requests
+            </Text>
+
+            <Text style={styles.emptyRequestText}>
+              You're all caught up! New job requests will appear
+              here when customers book your services.
             </Text>
           </View>
+        )}
 
-          <View style={styles.requestDetail}>
-            <Ionicons
-              name="time-outline"
-              size={17}
-              color={QuickFixColors.textSecondary}
-            />
-            <Text style={styles.requestDetailText}>
-              Today · 4:30 PM
-            </Text>
-          </View>
-
-          <View style={styles.requestDivider} />
-
-          <View style={styles.requestFooter}>
-            <View>
-              <Text style={styles.earningLabel}>Estimated payment</Text>
-              <Text style={styles.earningValue}>₹650</Text>
-            </View>
-
-            <View style={styles.requestActions}>
-              <Pressable style={styles.declineButton}>
-                <Text style={styles.declineText}>Decline</Text>
-              </Pressable>
-
-              <Pressable style={styles.acceptButton}>
-                <Text style={styles.acceptText}>Accept</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-                {/* Upcoming Jobs */}
+        {/* Upcoming Jobs */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Upcoming Jobs</Text>
 
-          <Pressable>
+          <Pressable onPress={openAllJobs}>
             <Text style={styles.viewAllText}>View all</Text>
           </Pressable>
         </View>
 
-        {/* Upcoming Job 1 */}
-        <View style={styles.upcomingCard}>
-          <View style={styles.upcomingTop}>
-            <View style={styles.upcomingIcon}>
+        {SAMPLE_UPCOMING_JOBS.map((job, index) => (
+          <Pressable
+            key={job.id}
+            style={styles.upcomingCard}
+            onPress={() => openJobDetails(job)}
+          >
+            <View style={styles.upcomingTop}>
+              <View style={styles.upcomingIcon}>
+                <Ionicons
+                  name={
+                    index === 0
+                      ? 'construct-outline'
+                      : 'flash-outline'
+                  }
+                  size={22}
+                  color={
+                    index === 0
+                      ? QuickFixColors.primary
+                      : QuickFixColors.accent
+                  }
+                />
+              </View>
+
+              <View style={styles.upcomingInfo}>
+                <Text style={styles.upcomingService}>
+                  {job.serviceName}
+                </Text>
+
+                <Text style={styles.upcomingCustomer}>
+                  {job.customerName}
+                </Text>
+              </View>
+
+              <View style={styles.scheduledBadge}>
+                <Text style={styles.scheduledText}>
+                  Scheduled
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.upcomingDetail}>
               <Ionicons
-                name="construct-outline"
-                size={22}
+                name="calendar-outline"
+                size={16}
+                color={QuickFixColors.textSecondary}
+              />
+
+              <Text style={styles.upcomingDetailText}>
+                {job.scheduledTime}
+              </Text>
+            </View>
+
+            <View style={styles.upcomingDetail}>
+              <Ionicons
+                name="location-outline"
+                size={16}
+                color={QuickFixColors.textSecondary}
+              />
+
+              <Text style={styles.upcomingDetailText}>
+                {job.location}
+              </Text>
+            </View>
+
+            <View style={styles.upcomingTapHint}>
+              <Text style={styles.openDetailsText}>
+                Tap to view details
+              </Text>
+              <Ionicons
+                name="chevron-forward"
+                size={16}
                 color={QuickFixColors.primary}
               />
             </View>
-
-            <View style={styles.upcomingInfo}>
-              <Text style={styles.upcomingService}>Plumbing Repair</Text>
-              <Text style={styles.upcomingCustomer}>Amit Das</Text>
-            </View>
-
-            <View style={styles.scheduledBadge}>
-              <Text style={styles.scheduledText}>Scheduled</Text>
-            </View>
-          </View>
-
-          <View style={styles.upcomingDetail}>
-            <Ionicons
-              name="calendar-outline"
-              size={16}
-              color={QuickFixColors.textSecondary}
-            />
-            <Text style={styles.upcomingDetailText}>
-              Tomorrow · 10:00 AM
-            </Text>
-          </View>
-
-          <View style={styles.upcomingDetail}>
-            <Ionicons
-              name="location-outline"
-              size={16}
-              color={QuickFixColors.textSecondary}
-            />
-            <Text style={styles.upcomingDetailText}>
-              Tollygunge, Kolkata
-            </Text>
-          </View>
-        </View>
-
-        {/* Upcoming Job 2 */}
-        <View style={styles.upcomingCard}>
-          <View style={styles.upcomingTop}>
-            <View style={styles.upcomingIcon}>
-              <Ionicons
-                name="flash-outline"
-                size={22}
-                color={QuickFixColors.accent}
-              />
-            </View>
-
-            <View style={styles.upcomingInfo}>
-              <Text style={styles.upcomingService}>Electrical Repair</Text>
-              <Text style={styles.upcomingCustomer}>Priya Roy</Text>
-            </View>
-
-            <View style={styles.scheduledBadge}>
-              <Text style={styles.scheduledText}>Scheduled</Text>
-            </View>
-          </View>
-
-          <View style={styles.upcomingDetail}>
-            <Ionicons
-              name="calendar-outline"
-              size={16}
-              color={QuickFixColors.textSecondary}
-            />
-            <Text style={styles.upcomingDetailText}>
-              7 Dec · 2:30 PM
-            </Text>
-          </View>
-
-          <View style={styles.upcomingDetail}>
-            <Ionicons
-              name="location-outline"
-              size={16}
-              color={QuickFixColors.textSecondary}
-            />
-            <Text style={styles.upcomingDetailText}>
-              Garia, Kolkata
-            </Text>
-          </View>
-        </View>
+          </Pressable>
+        ))}
       </ScrollView>
+
+      {/* Job Details Modal */}
+      <Modal
+        visible={selectedJob !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setSelectedJob(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Job Details</Text>
+
+              <Pressable
+                onPress={() => setSelectedJob(null)}
+                style={styles.closeButton}
+              >
+                <Ionicons
+                  name="close"
+                  size={23}
+                  color={QuickFixColors.text}
+                />
+              </Pressable>
+            </View>
+
+            {selectedJob && (
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.modalScroll}
+              >
+                <View style={styles.modalServiceIcon}>
+                  <Ionicons
+                    name="construct-outline"
+                    size={30}
+                    color={QuickFixColors.primary}
+                  />
+                </View>
+
+                <Text style={styles.modalServiceName}>
+                  {selectedJob.serviceName}
+                </Text>
+
+                <Text style={styles.modalDescription}>
+                  {selectedJob.description}
+                </Text>
+
+                <View style={styles.modalDivider} />
+
+                <Text style={styles.modalSectionTitle}>
+                  Customer Information
+                </Text>
+
+                <View style={styles.modalInfoRow}>
+                  <Ionicons
+                    name="person-outline"
+                    size={19}
+                    color={QuickFixColors.primary}
+                  />
+                  <View style={styles.modalInfoText}>
+                    <Text style={styles.modalLabel}>Customer</Text>
+                    <Text style={styles.modalValue}>
+                      {selectedJob.customerName}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.modalInfoRow}>
+                  <Ionicons
+                    name="calendar-outline"
+                    size={19}
+                    color={QuickFixColors.primary}
+                  />
+                  <View style={styles.modalInfoText}>
+                    <Text style={styles.modalLabel}>
+                      Scheduled Time
+                    </Text>
+                    <Text style={styles.modalValue}>
+                      {selectedJob.scheduledTime}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.modalInfoRow}>
+                  <Ionicons
+                    name="location-outline"
+                    size={19}
+                    color={QuickFixColors.primary}
+                  />
+                  <View style={styles.modalInfoText}>
+                    <Text style={styles.modalLabel}>Location</Text>
+                    <Text style={styles.modalValue}>
+                      {selectedJob.location}
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  style={styles.mapButton}
+                  onPress={() =>
+                    openCustomerLocation(selectedJob.location)
+                  }
+                >
+                  <Ionicons
+                    name="map-outline"
+                    size={20}
+                    color={QuickFixColors.white}
+                  />
+                  <Text style={styles.mapButtonText}>
+                    View Location in Google Maps
+                  </Text>
+                  <Ionicons
+                    name="open-outline"
+                    size={16}
+                    color={QuickFixColors.white}
+                  />
+                </Pressable>
+
+                <View style={styles.paymentCard}>
+                  <Text style={styles.modalLabel}>
+                    Estimated Payment
+                  </Text>
+
+                  <Text style={styles.modalPayment}>
+                    ₹{selectedJob.estimatedPayment}
+                  </Text>
+                </View>
+
+                {selectedJob.isIncoming && (
+                  <View style={styles.modalActions}>
+                    <Pressable
+                      style={styles.modalDeclineButton}
+                      onPress={handleDecline}
+                      disabled={isProcessing}
+                    >
+                      <Text style={styles.modalDeclineText}>
+                        Decline
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      style={styles.modalAcceptButton}
+                      onPress={handleAccept}
+                      disabled={isProcessing}
+                    >
+                      {isProcessing ? (
+                        <ActivityIndicator
+                          color={QuickFixColors.white}
+                        />
+                      ) : (
+                        <Text style={styles.modalAcceptText}>
+                          Accept Job
+                        </Text>
+                      )}
+                    </Pressable>
+                  </View>
+                )}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -519,7 +863,8 @@ const styles = StyleSheet.create({
     color: QuickFixColors.textSecondary,
     marginTop: 5,
   },
-    sectionHeader: {
+
+  sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 28,
@@ -531,6 +876,7 @@ const styles = StyleSheet.create({
     fontSize: Typography.heading,
     fontWeight: '800',
     color: QuickFixColors.text,
+    flex: 1,
   },
 
   newBadge: {
@@ -620,38 +966,45 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
 
-  requestActions: {
+  openDetailsHint: {
     flexDirection: 'row',
-    gap: 8,
+    alignItems: 'center',
+    gap: 3,
   },
 
-  declineButton: {
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    borderRadius: Radius.medium,
+  openDetailsText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: QuickFixColors.primary,
+  },
+
+  emptyRequestCard: {
+    backgroundColor: QuickFixColors.surface,
+    borderRadius: Radius.large,
+    padding: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: QuickFixColors.border,
   },
 
-  declineText: {
-    fontSize: Typography.caption,
+  emptyRequestTitle: {
+    fontSize: 16,
     fontWeight: '700',
+    color: QuickFixColors.text,
+    marginTop: 12,
+  },
+
+  emptyRequestText: {
+    fontSize: 13,
     color: QuickFixColors.textSecondary,
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 20,
   },
 
-  acceptButton: {
-    paddingHorizontal: 17,
-    paddingVertical: 10,
-    borderRadius: Radius.medium,
-    backgroundColor: QuickFixColors.primary,
-  },
-
-  acceptText: {
-    fontSize: Typography.caption,
-    fontWeight: '700',
-    color: QuickFixColors.white,
-  },
-    viewAllText: {
+  viewAllText: {
     color: QuickFixColors.primary,
     fontSize: Typography.caption,
     fontWeight: '700',
@@ -721,5 +1074,182 @@ const styles = StyleSheet.create({
   upcomingDetailText: {
     fontSize: Typography.caption,
     color: QuickFixColors.textSecondary,
+  },
+
+  upcomingTapHint: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 12,
+  },
+
+  // Job details modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+
+  modalContent: {
+    backgroundColor: QuickFixColors.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '90%',
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 30,
+  },
+
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: QuickFixColors.text,
+  },
+
+  closeButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 20,
+    backgroundColor: QuickFixColors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  modalScroll: {
+    paddingBottom: 10,
+  },
+
+  modalServiceIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 18,
+    backgroundColor: '#EAF2ED',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+
+  modalServiceName: {
+    fontSize: 23,
+    fontWeight: '800',
+    color: QuickFixColors.text,
+  },
+
+  modalDescription: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: QuickFixColors.textSecondary,
+    marginTop: 8,
+  },
+
+  modalDivider: {
+    height: 1,
+    backgroundColor: QuickFixColors.border,
+    marginVertical: 20,
+  },
+
+  modalSectionTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: QuickFixColors.text,
+    marginBottom: 16,
+  },
+
+  modalInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 18,
+    gap: 12,
+  },
+
+  modalInfoText: {
+    flex: 1,
+  },
+
+  modalLabel: {
+    fontSize: 12,
+    color: QuickFixColors.textSecondary,
+  },
+
+  modalValue: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: QuickFixColors.text,
+    marginTop: 3,
+  },
+
+  mapButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    backgroundColor: QuickFixColors.primary,
+    padding: 14,
+    borderRadius: Radius.medium,
+    marginTop: 2,
+  },
+
+  mapButtonText: {
+    color: QuickFixColors.white,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  paymentCard: {
+    backgroundColor: QuickFixColors.surface,
+    borderWidth: 1,
+    borderColor: QuickFixColors.border,
+    borderRadius: Radius.large,
+    padding: 16,
+    marginTop: 18,
+  },
+
+  modalPayment: {
+    fontSize: 25,
+    fontWeight: '800',
+    color: QuickFixColors.primary,
+    marginTop: 5,
+  },
+
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 22,
+  },
+
+  modalDeclineButton: {
+    flex: 1,
+    padding: 15,
+    alignItems: 'center',
+    borderRadius: Radius.medium,
+    borderWidth: 1,
+    borderColor: QuickFixColors.border,
+  },
+
+  modalDeclineText: {
+    color: QuickFixColors.textSecondary,
+    fontWeight: '700',
+  },
+
+  modalAcceptButton: {
+    flex: 1,
+    padding: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.medium,
+    backgroundColor: QuickFixColors.primary,
+  },
+
+  modalAcceptText: {
+    color: QuickFixColors.white,
+    fontWeight: '700',
   },
 });

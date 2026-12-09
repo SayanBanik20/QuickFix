@@ -1,6 +1,12 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+export type WorkerJobStatus =
+  | 'accepted'
+  | 'ongoing'
+  | 'completed'
+  | 'declined';
+
 export type WorkerJob = {
   id: string;
   serviceName: string;
@@ -8,7 +14,7 @@ export type WorkerJob = {
   location: string;
   scheduledTime: string;
   estimatedPayment: number;
-  status: 'accepted' | 'ongoing' | 'completed';
+  status: WorkerJobStatus;
 };
 
 const WORKER_JOBS_KEY = '@quickfix_worker_jobs';
