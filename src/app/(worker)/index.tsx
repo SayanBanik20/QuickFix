@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -14,12 +14,18 @@ import {
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import {
   saveWorkerJob,
   getWorkerJobs,
 } from '@/utils/workerJobsStorage';
+
+import {
+  addWorkerNotification,
+  getWorkerNotifications,
+  getWorkerUnreadNotificationCount,
+} from '@/utils/notificationsStorage';
 
 import {
   QuickFixColors,
@@ -78,6 +84,9 @@ const SAMPLE_UPCOMING_JOBS: JobDetails[] = [
 
 export default function WorkerHomeScreen() {
   const router = useRouter();
+  const { notificationJobId } = useLocalSearchParams<{
+    notificationJobId?: string;
+  }>();
 
   const [isOnline, setIsOnline] = useState(false);
   const [isRequestVisible, setIsRequestVisible] = useState(false);
@@ -85,6 +94,7 @@ export default function WorkerHomeScreen() {
   const [workerJobs, setWorkerJobs] = useState<JobDetails[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
 
   // Load saved jobs and check whether the incoming request was handled.
   useEffect(() => {
@@ -98,6 +108,28 @@ export default function WorkerHomeScreen() {
           (job) => job.id === INCOMING_JOB.id
         );
 
+        // Create one local notification for this incoming request.
+        if (!alreadyHandled) {
+          const existingNotifications = await getWorkerNotifications();
+
+          const alreadyNotified = existingNotifications.some(
+            (item) => item.bookingId === INCOMING_JOB.id
+          );
+
+          if (!alreadyNotified) {
+            await addWorkerNotification({
+              type: 'job_request',
+              title: 'New job request',
+              message: `${INCOMING_JOB.customerName} requested ${INCOMING_JOB.serviceName} at ${INCOMING_JOB.location}.`,
+              bookingId: INCOMING_JOB.id,
+            });
+          }
+        }
+
+        setUnreadNotificationCount(
+          await getWorkerUnreadNotificationCount()
+        );
+
         setIsRequestVisible(!alreadyHandled);
       } catch (error) {
         console.error('Failed to load worker jobs:', error);
@@ -108,6 +140,23 @@ export default function WorkerHomeScreen() {
 
     loadJobs();
   }, []);
+
+  // Refresh the notification badge whenever the worker returns to this screen.
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+
+      getWorkerUnreadNotificationCount().then((count) => {
+        if (isActive) {
+          setUnreadNotificationCount(count);
+        }
+      });
+
+      return () => {
+        isActive = false;
+      };
+    }, [])
+  );
 
   // Open Google Maps using the customer's address.
   const openCustomerLocation = async (location: string) => {
@@ -221,10 +270,7 @@ export default function WorkerHomeScreen() {
     .reduce((total, job) => total + job.estimatedPayment, 0);
 
   const openNotifications = () => {
-    Alert.alert(
-      'Notifications',
-      'You have no new notifications right now.'
-    );
+    router.push('/worker-notifications' as any);
   };
 
   const openRatingInfo = () => {
@@ -244,6 +290,26 @@ export default function WorkerHomeScreen() {
   const openJobDetails = (job: JobDetails) => {
     setSelectedJob(job);
   };
+
+  // Open the related job when a notification sends the worker back here.
+  useEffect(() => {
+    if (!notificationJobId) return;
+
+    if (notificationJobId === INCOMING_JOB.id) {
+      openJobDetails(INCOMING_JOB);
+      router.setParams({ notificationJobId: undefined });
+      return;
+    }
+
+    const job = workerJobs.find(
+      (item) => item.id === notificationJobId
+    );
+
+    if (job) {
+      openJobDetails(job);
+      router.setParams({ notificationJobId: undefined });
+    }
+  }, [notificationJobId, workerJobs]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -267,7 +333,9 @@ export default function WorkerHomeScreen() {
               size={23}
               color={QuickFixColors.text}
             />
-            <View style={styles.notificationDot} />
+            {unreadNotificationCount > 0 && (
+              <View style={styles.notificationDot} />
+            )}
           </Pressable>
         </View>
 
